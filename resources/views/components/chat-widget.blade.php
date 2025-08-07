@@ -1,52 +1,59 @@
-<div id="chat-widget" style="position: fixed; bottom: 20px; right: 20px; width: 300px; background: rgba(255,255,255,0.95); border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); display: none; flex-direction: column;">
-    <div style="background: #007bff; color: #fff; padding: 10px; border-radius: 12px 12px 0 0; cursor: pointer;" onclick="toggleChat()">
-        💬 Chat dengan CS
+<div id="chatWidget" style="position: fixed; bottom: 20px; right: 20px; z-index: 999;">
+    <div id="chatBox" class="border bg-white rounded p-3 mb-2" style="width: 300px; height: 300px; overflow-y: auto; display: none;">
+        <p class="text-muted text-center">Memuat chat...</p>
     </div>
-    <div id="chat-body" style="max-height: 250px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column;"></div>
-    <div style="display: flex; border-top: 1px solid #ccc;">
-        <input type="text" id="chat-message" placeholder="Tulis pesan..." style="flex: 1; border: none; padding: 8px;">
-        <button onclick="sendMessage()" style="background: #007bff; border: none; color: white; padding: 8px 12px;">Send</button>
+    <div class="input-group" style="width: 300px; display: none;" id="chatInput">
+        <input type="text" id="chatMessage" class="form-control" placeholder="Ketik pesan...">
+        <button class="btn btn-primary" id="sendChatBtn">Kirim</button>
     </div>
+    <button class="btn btn-success rounded-circle" id="toggleChat" style="width: 50px; height: 50px;">
+        💬
+    </button>
 </div>
 
-<button id="chat-toggle" style="position: fixed; bottom: 20px; right: 20px; background: #007bff; color: white; border: none; padding: 10px 15px; border-radius: 50%; font-size: 20px; cursor: pointer;">
-    💬
-</button>
-
 <script>
-    const chatWidget = document.getElementById('chat-widget');
-    const chatToggle = document.getElementById('chat-toggle');
-    const chatBody = document.getElementById('chat-body');
+    const chatBox = document.getElementById('chatBox');
+    const chatMessage = document.getElementById('chatMessage');
+    const sendChatBtn = document.getElementById('sendChatBtn');
+    const toggleChat = document.getElementById('toggleChat');
+    const chatInput = document.getElementById('chatInput');
 
-    chatToggle.addEventListener('click', () => {
-        chatWidget.style.display = chatWidget.style.display === 'flex' ? 'none' : 'flex';
+    toggleChat.addEventListener('click', () => {
+        const isVisible = chatBox.style.display === 'block';
+        chatBox.style.display = isVisible ? 'none' : 'block';
+        chatInput.style.display = isVisible ? 'none' : 'flex';
+        if (!isVisible) fetchChats();
     });
 
-    function toggleChat() {
-        chatWidget.style.display = chatWidget.style.display === 'flex' ? 'none' : 'flex';
+    function fetchChats() {
+        fetch(`/chat/fetch`)
+            .then(res => res.json())
+            .then(data => {
+                chatBox.innerHTML = '';
+                data.forEach(chat => {
+                    const div = document.createElement('div');
+                    div.className = chat.sender === 'user' ? 'text-end mb-2' : 'text-start mb-2';
+                    div.innerHTML = `<span class="badge bg-${chat.sender === 'user' ? 'primary' : 'secondary'}">${chat.message}</span><br><small>${chat.time}</small>`;
+                    chatBox.appendChild(div);
+                });
+                chatBox.scrollTop = chatBox.scrollHeight;
+            });
     }
 
-    function sendMessage() {
-        const message = document.getElementById('chat-message').value;
-        if (!message) return;
-
-        fetch('/chat/send', {
+    sendChatBtn.addEventListener('click', () => {
+        if (!chatMessage.value.trim()) return;
+        fetch(`/chat/send`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
             },
-            body: JSON.stringify({ username: 'User', message })
+            body: JSON.stringify({ message: chatMessage.value })
+        }).then(() => {
+            chatMessage.value = '';
+            fetchChats();
         });
-
-        document.getElementById('chat-message').value = '';
-    }
-
-    window.Echo.channel('chat').listen('MessageSent', (data) => {
-        const msg = document.createElement('div');
-        msg.style.margin = '5px 0';
-        msg.innerHTML = `<strong>${data.username}:</strong> ${data.message}`;
-        chatBody.appendChild(msg);
-        chatBody.scrollTop = chatBody.scrollHeight;
     });
+
+    setInterval(fetchChats, 3000);
 </script>

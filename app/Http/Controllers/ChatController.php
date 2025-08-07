@@ -2,32 +2,44 @@
 
 namespace App\Http\Controllers;
 
-use App\Events\ChatMessageSent;
-use Illuminate\Http\Request;
 use App\Models\Chat;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class ChatController extends Controller
 {
-    public function index()
+    // Ambil semua chat user yang sedang login
+    public function fetchChats()
     {
-        return view('chat.index');
+        $userId = Auth::id();
+
+        $chats = Chat::where('user_id', $userId)
+            ->orderBy('created_at', 'asc')
+            ->get()
+            ->map(function ($chat) {
+                return [
+                    'message' => $chat->message,
+                    'sender' => $chat->sender,
+                    'time' => $chat->created_at->format('H:i')
+                ];
+            });
+
+        return response()->json($chats);
     }
 
-    public function fetchMessages()
-    {
-        return Chat::with('user')->orderBy('created_at', 'asc')->get();
-    }
-
+    // Kirim pesan dari user ke admin
     public function sendMessage(Request $request)
     {
-        $message = Chat::create([
-            'user_id' => auth()->id(),
+        $request->validate([
+            'message' => 'required|string|max:1000'
+        ]);
+
+        Chat::create([
+            'user_id' => Auth::id(),
             'message' => $request->message,
             'sender' => 'user'
         ]);
 
-        broadcast(new ChatMessageSent($message))->toOthers();
-
-        return response()->json(['status' => 'Message Sent']);
+        return response()->json(['status' => 'success']);
     }
 }

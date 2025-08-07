@@ -1,64 +1,130 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Live Chat - ZTRAVEL</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://js.pusher.com/7.2/pusher.min.js"></script>
-    <style>
-        body { font-family: Arial, sans-serif; background: #f8f9fa; }
-        .chat-box { max-width: 500px; margin: 50px auto; background: #fff; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
-        .messages { height: 300px; overflow-y: auto; padding: 15px; border-bottom: 1px solid #ddd; }
-        .message { margin-bottom: 10px; }
-        .message.user { text-align: right; }
-        .message.admin { text-align: left; color: #007bff; }
-        .chat-input { display: flex; }
-        .chat-input input { flex: 1; border: none; padding: 10px; }
-        .chat-input button { border: none; background: #007bff; color: #fff; padding: 10px 15px; }
-    </style>
-</head>
-<body>
-    <div id="chat-box" style="position:fixed; bottom:20px; right:20px; width:300px; background:white; border:1px solid #ccc; border-radius:10px;">
-        <div style="background:#007bff; color:white; padding:10px; border-radius:10px 10px 0 0;">Chat</div>
-        <div id="messages" style="height:200px; overflow-y:auto; padding:10px;"></div>
-        <div class="p-2">
-            <input type="text" id="message" class="form-control" placeholder="Ketik pesan...">
+@extends('layouts.dashboard')
+
+@section('content')
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar daftar user -->
+        <div class="col-md-3 border-end bg-white p-0">
+            <h5 class="p-3 border-bottom bg-light">💬 Daftar Customer</h5>
+            <ul class="list-group list-group-flush" id="userList">
+                @forelse($users as $user)
+                    <li class="list-group-item d-flex justify-content-between align-items-center user-item" data-user="{{ $user->id }}">
+                        {{ $user->name ?? 'User' }}
+                        <span class="badge bg-primary">{{ $user->chats_count ?? 0 }}</span>
+                    </li>
+                @empty
+                    <li class="list-group-item text-muted text-center">Belum ada customer.</li>
+                @endforelse
+            </ul>
+        </div>
+
+        <!-- Panel Chat -->
+        <div class="col-md-9 d-flex flex-column" style="height: 80vh;">
+            <div class="p-3 border-bottom bg-light">
+                <h5 id="chatWith">Pilih customer untuk memulai chat</h5>
+            </div>
+
+            <!-- Area chat -->
+            <div id="chatBox" class="flex-grow-1 p-3 overflow-auto bg-white" style="border-bottom: 1px solid #dee2e6;">
+                <p class="text-muted text-center mt-5">Belum ada chat yang dipilih.</p>
+            </div>
+
+            <!-- Form kirim pesan -->
+            <div class="p-3 bg-light border-top d-flex">
+                <input type="text" id="chatMessage" class="form-control me-2" placeholder="Ketik pesan...">
+                <button id="sendChatBtn" class="btn btn-primary" disabled>Kirim</button>
+            </div>
         </div>
     </div>
-    
-    <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
-    <script>
-        const messages = document.getElementById('messages');
-    
-        function fetchMessages() {
-            fetch('/chat/messages')
-                .then(res => res.json())
-                .then(data => {
-                    messages.innerHTML = '';
-                    data.forEach(msg => {
-                        messages.innerHTML += `<div><strong>${msg.user?.name ?? 'User'}:</strong> ${msg.message}</div>`;
-                    });
-                });
-        }
-    
-        fetchMessages();
-    
-        document.getElementById('message').addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                fetch('/chat/send', {
-                    method: 'POST',
-                    headers: { 
-                        'Content-Type': 'application/json', 
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    },
-                    body: JSON.stringify({ message: this.value })
-                }).then(() => {
-                    this.value = '';
-                    fetchMessages();
-                });
-            }
+</div>
+
+<style>
+    .chat-bubble {
+        max-width: 70%;
+        padding: 10px 14px;
+        border-radius: 16px;
+        margin-bottom: 8px;
+        display: inline-block;
+        clear: both;
+    }
+    .chat-user {
+        background: #e7f1ff;
+        float: left;
+    }
+    .chat-admin {
+        background: #d1f7d6;
+        float: right;
+    }
+    .chat-time {
+        font-size: 0.8rem;
+        color: gray;
+        display: block;
+        margin-top: 2px;
+    }
+    .user-item {
+        cursor: pointer;
+    }
+    .user-item.active {
+        background: #f1f1f1;
+        font-weight: bold;
+    }
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const chatBox = document.getElementById('chatBox');
+    const chatMessage = document.getElementById('chatMessage');
+    const sendChatBtn = document.getElementById('sendChatBtn');
+    const chatWith = document.getElementById('chatWith');
+    let selectedUser = null;
+
+    // Pilih user
+    document.querySelectorAll('.user-item').forEach(item => {
+        item.addEventListener('click', function () {
+            document.querySelectorAll('.user-item').forEach(el => el.classList.remove('active'));
+            this.classList.add('active');
+            selectedUser = this.dataset.user;
+            chatWith.textContent = "Chat dengan " + this.textContent.trim();
+            sendChatBtn.disabled = false;
+            fetchChats();
         });
-    </script>
-    
-</body>
-</html>
+    });
+
+    // Ambil chat dari server
+    function fetchChats() {
+        if (!selectedUser) return;
+        fetch(`/admin/chats/${selectedUser}`)
+            .then(res => res.json())
+            .then(data => {
+                chatBox.innerHTML = '';
+                data.forEach(chat => {
+                    const chatBubble = document.createElement('div');
+                    chatBubble.classList.add('chat-bubble', chat.sender === 'user' ? 'chat-user' : 'chat-admin');
+                    chatBubble.innerHTML = `${chat.message}<span class="chat-time">${chat.time}</span>`;
+                    chatBox.appendChild(chatBubble);
+                });
+                chatBox.scrollTop = chatBox.scrollHeight;
+            });
+    }
+
+    // Kirim pesan
+    sendChatBtn.addEventListener('click', () => {
+        if (!chatMessage.value.trim() || !selectedUser) return;
+        fetch(`/admin/chats/${selectedUser}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+            },
+            body: JSON.stringify({ message: chatMessage.value })
+        }).then(() => {
+            chatMessage.value = '';
+            fetchChats();
+        });
+    });
+
+    // Auto-refresh chat setiap 3 detik
+    setInterval(fetchChats, 3000);
+});
+</script>
+@endsection

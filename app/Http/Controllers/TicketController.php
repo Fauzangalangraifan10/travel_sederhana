@@ -2,42 +2,43 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Ticket;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 class TicketController extends Controller
 {
-    public function dashboard()
-{
-    return view('dashboard'); // gabungan tiket & chat bubble
-}
-
-
     public function index()
     {
-        return view('tickets.index');
+        $tickets = Ticket::with('user')->get(); // ambil tiket beserta data user
+        return view('tickets.index', compact('tickets'));
     }
+    
 
     public function store(Request $request)
     {
         $request->validate([
-            'rute' => 'required|string',
-            'jumlah' => 'required|integer|min:1',
+            'rute' => 'required',
+            'jumlah' => 'required|integer',
             'tanggal' => 'required|date',
-            'pembayaran' => 'required|string'
+            'pembayaran' => 'required'
         ]);
 
-        DB::table('tickets')->insert([
-            'user_id' => Auth::id(),
+        Ticket::create([
             'rute' => $request->rute,
             'jumlah' => $request->jumlah,
             'tanggal' => $request->tanggal,
             'pembayaran' => $request->pembayaran,
-            'created_at' => now(),
-            'updated_at' => now()
+            'user_id' => Auth::id(),
         ]);
 
-        return redirect()->route('pesan.index')->with('success', 'Tiket berhasil dipesan!');
+        return redirect()->route('tickets.index')->with('success', 'Tiket berhasil dipesan');
     }
+
+    public function destroy(Ticket $ticket)
+    {
+        $ticket->delete();
+        return redirect()->route('tickets.index')->with('success', 'Tiket berhasil dihapus');
+    }
+    
 }

@@ -11,9 +11,8 @@ use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
 {
-    
     /**
-     * Display the login view.
+     * Tampilkan halaman login.
      */
     public function create(): View
     {
@@ -21,27 +20,30 @@ class AuthenticatedSessionController extends Controller
     }
 
     /**
-     * Handle an incoming authentication request.
+     * Proses autentikasi login.
      */
     public function store(LoginRequest $request): RedirectResponse
     {
         $request->authenticate();
-    
         $request->session()->regenerate();
-    
-        return redirect()->intended('/dashboard'); // Redirect setelah login
+
+        $user = Auth::user();
+
+        if (in_array($user->role, ['admin', 'super_admin'])) {
+            return redirect()->route('dashboard'); // Redirect untuk admin & super_admin
+        }
+
+        return redirect('/'); // Redirect untuk user biasa ke landing
     }
-    
 
     /**
-     * Destroy an authenticated session.
+     * Logout user dan hapus session.
      */
     public function destroy(Request $request): RedirectResponse
     {
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
-
         $request->session()->regenerateToken();
 
         return redirect('/');
